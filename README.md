@@ -8,6 +8,6 @@ As an example it downloads whole python documentation page by page.
 |1min 48s|6min 45s|
 
 It eliminates (it happens once instead of once per loop iteration):
--HTTP client process creation
--DNS lookup
--TLS handshake
+- HTTP client process creation
+- DNS lookup
+- TLS handshake
