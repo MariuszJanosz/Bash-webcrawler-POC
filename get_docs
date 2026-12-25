@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+
+URL_BASE="docs.python.org"
+URL_SUFFUIX="/3/contents.html"
+
+next_url() {
+	local FILE="$1"
+	local RELATIVE_PATH="$(grep "<link rel=\"next\" title=\"" "$FILE")"
+	RELATIVE_PATH="${RELATIVE_PATH##*href=\"}"
+	RELATIVE_PATH="${RELATIVE_PATH%%\"*}"
+	[[ -z "$RELATIVE_PATH" ]] && exit 0
+	URL_SUFFUIX="${URL_SUFFUIX%/*}" # Remoe file name segment
+	while [[ -n "$RELATIVE_PATH" ]]; 
+	do
+		local NEXT_PATH_SEGMENT="${RELATIVE_PATH%%/*}"
+		if [[ "$NEXT_PATH_SEGMENT" == ".." ]];
+		then
+			URL_SUFFUIX="${URL_SUFFUIX%/*}"
+		elif [[ "$NEXT_PATH_SEGMENT" == "." ]];
+		then
+			URL_SUFFUIX="$URL_SUFFUIX"
+		else
+			URL_SUFFUIX="$URL_SUFFUIX/$NEXT_PATH_SEGMENT"
+		fi
+		RELATIVE_PATH="${RELATIVE_PATH#"${NEXT_PATH_SEGMENT}"}"
+		RELATIVE_PATH="${RELATIVE_PATH#/}"
+	done
+}
+
+coproc KERMIT { kermit -z -Y; }
+echo "HTTP OPEN /TLS $URL_BASE" >&"${KERMIT[1]}"
+i=0
+while true;
+do
+	printf -v OUTPUT_FILE_PREFIX "%04d" "$i"
+	((i++))
+	FILE_NAME="${URL_SUFFUIX%.html}"
+	FILE_NAME="${FILE_NAME//\//_}"
+	FILE_NAME="${OUTPUT_FILE_PREFIX}${FILE_NAME}.html"
+	echo "Downloading https://$URL_BASE$URL_SUFFUIX"
+	echo "HTTP GET $URL_SUFFUIX $FILE_NAME" >&"${KERMIT[1]}"
+	echo "ECHO __KERMIT_DOWNLOAD_FINISHED__" >&"${KERMIT[1]}"
+	while read -r line;
+	do
+		[[ $line =~ "__KERMIT_DOWNLOAD_FINISHED__" ]] && break
+	done <&"${KERMIT[0]}"
+	next_url "$FILE_NAME"
+done
